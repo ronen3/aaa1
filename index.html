@@ -1,0 +1,976 @@
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>蜘蛛侠视觉交互演示 - Spider-Man Vision Demo</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      touch-action: none;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    #canvas-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #gui-panel {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      background: rgba(0, 0, 0, 0.85);
+      color: #fff;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #0ff;
+      box-shadow: 0 0 15px rgba(0, 255, 255, 0.2);
+      z-index: 100;
+      min-width: 180px;
+      font-size: 12px;
+    }
+    .control-group {
+      margin-bottom: 10px;
+    }
+    .control-group:last-child {
+      margin-bottom: 0;
+    }
+    .control-group label {
+      display: block;
+      font-size: 11px;
+      margin-bottom: 4px;
+      color: #0ff;
+    }
+    .control-group input[type="range"] {
+      width: 100%;
+      cursor: pointer;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      background: #333;
+      border-radius: 2px;
+    }
+    .control-group input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      background: #0ff;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+    .btn-group {
+      display: flex;
+      gap: 4px;
+    }
+    .btn-group button {
+      flex: 1;
+      padding: 5px 6px;
+      font-size: 10px;
+      background: rgba(0, 255, 255, 0.1);
+      border: 1px solid #0ff;
+      color: #0ff;
+      border-radius: 3px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-group button.active {
+      background: #0ff;
+      color: #000;
+      font-weight: bold;
+    }
+    .btn-group button:hover {
+      background: rgba(0, 255, 255, 0.3);
+    }
+    #status-bar {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      background: rgba(0, 0, 0, 0.7);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-size: 11px;
+      z-index: 100;
+    }
+    #recording-indicator {
+      display: none;
+      position: fixed;
+      top: 40px;
+      right: 10px;
+      background: #ff0000;
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: bold;
+      animation: blink 1s infinite;
+      z-index: 100;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .key-hint {
+      font-size: 9px;
+      color: #666;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #333;
+    }
+    #loading-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 200;
+      transition: opacity 0.5s;
+    }
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid #333;
+      border-top: 3px solid #0ff;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-bottom: 15px;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    #loading-text {
+      color: #0ff;
+      font-size: 14px;
+    }
+    
+    #tutorial-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.95);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 250;
+      padding: 20px;
+      overflow-y: auto;
+    }
+    #tutorial-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s;
+    }
+    .tutorial-content {
+      max-width: 400px;
+      color: #fff;
+      text-align: center;
+    }
+    .tutorial-title {
+      font-size: 28px;
+      font-weight: bold;
+      color: #0ff;
+      margin-bottom: 10px;
+      text-shadow: 0 0 20px rgba(0, 255, 255, 0.5);
+    }
+    .tutorial-subtitle {
+      font-size: 16px;
+      color: #aaa;
+      margin-bottom: 30px;
+    }
+    .tutorial-step {
+      display: flex;
+      align-items: flex-start;
+      margin-bottom: 25px;
+      text-align: left;
+    }
+    .step-number {
+      width: 30px;
+      height: 30px;
+      background: #0ff;
+      color: #000;
+      border-radius: 50%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-weight: bold;
+      font-size: 14px;
+      margin-right: 15px;
+      flex-shrink: 0;
+    }
+    .step-content h3 {
+      color: #0ff;
+      font-size: 14px;
+      margin: 0 0 5px 0;
+    }
+    .step-content p {
+      color: #ccc;
+      font-size: 13px;
+      line-height: 1.5;
+      margin: 0;
+    }
+    .step-icon {
+      font-size: 24px;
+      margin-bottom: 5px;
+    }
+    .tutorial-button {
+      background: linear-gradient(135deg, #0ff, #00ffff);
+      color: #000;
+      border: none;
+      padding: 12px 40px;
+      font-size: 16px;
+      font-weight: bold;
+      border-radius: 30px;
+      cursor: pointer;
+      margin-top: 20px;
+      box-shadow: 0 0 30px rgba(0, 255, 255, 0.4);
+      transition: all 0.3s;
+    }
+    .tutorial-button:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 50px rgba(0, 255, 255, 0.6);
+    }
+    .tutorial-tip {
+      font-size: 11px;
+      color: #666;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading-overlay">
+    <div id="loading-spinner"></div>
+    <div id="loading-text">加载中...</div>
+  </div>
+  
+  <div id="tutorial-overlay">
+    <div class="tutorial-content">
+      <div class="tutorial-title">🕷️ 蜘蛛侠视觉交互</div>
+      <div class="tutorial-subtitle">新手入门指南</div>
+      
+      <div class="tutorial-step">
+        <div class="step-number">1</div>
+        <div class="step-content">
+          <div class="step-icon">📱</div>
+          <h3>打开浏览器</h3>
+          <p>在手机或电脑上打开此网页，首次访问会请求摄像头权限，请点击"允许"。</p>
+        </div>
+      </div>
+      
+      <div class="tutorial-step">
+        <div class="step-number">2</div>
+        <div class="step-content">
+          <div class="step-icon">🤏</div>
+          <h3>捏合手势</h3>
+          <p>将拇指和食指靠近捏合，屏幕上会出现紫色圆圈，这就是"捏合中心"。</p>
+        </div>
+      </div>
+      
+      <div class="tutorial-step">
+        <div class="step-number">3</div>
+        <div class="step-content">
+          <div class="step-icon">✨</div>
+          <h3>见证奇迹</h3>
+          <p>移动捏合的手指，网格会像果冻一样被拉伸变形，体验蜘蛛侠的视觉效果！</p>
+        </div>
+      </div>
+      
+      <div class="tutorial-step">
+        <div class="step-number">4</div>
+        <div class="step-content">
+          <div class="step-icon">🎛️</div>
+          <h3>调整参数</h3>
+          <p>左上角面板可以切换热力轴向、调整形变强度和网点密度。</p>
+        </div>
+      </div>
+      
+      <div class="tutorial-step">
+        <div class="step-number">5</div>
+        <div class="step-content">
+          <div class="step-icon">💾</div>
+          <h3>导出作品</h3>
+          <p>按 S 键保存图片，V 键录制视频，G 键导出 SVG 矢量图。</p>
+        </div>
+      </div>
+      
+      <button class="tutorial-button" onclick="startApp()">开始体验</button>
+      <div class="tutorial-tip">提示：在手机上使用体验最佳 📲</div>
+    </div>
+  </div>
+  
+  <div id="canvas-container"></div>
+  
+  <div id="status-bar">初始化中...</div>
+  <div id="recording-indicator">录制中</div>
+  
+  <div id="gui-panel">
+    <div class="control-group">
+      <label>热力轴向</label>
+      <div class="btn-group">
+        <button id="axis-x" class="active">X</button>
+        <button id="axis-y">Y</button>
+        <button id="axis-xy">XY</button>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>形变强度: <span id="deform-val">1.0</span></label>
+      <input type="range" id="deform-slider" min="0.1" max="3.0" step="0.1" value="1.0">
+    </div>
+    <div class="control-group">
+      <label>网点密度: <span id="dot-val">50</span></label>
+      <input type="range" id="dot-slider" min="20" max="100" step="5" value="50">
+    </div>
+    <div class="key-hint">
+      S: 保存 JPG<br>V: 录制 MP4<br>G: 导出 SVG
+    </div>
+  </div>
+
+  <script>
+    function startApp() {
+      document.getElementById('tutorial-overlay').classList.add('hidden');
+    }
+    
+    // ==================== 配置参数 ====================
+    const CONFIG = {
+      gridCols: 35,
+      gridRows: 28,
+      influenceRadius: 150,
+      springStiffness: 0.12,
+      damping: 0.88,
+      pinchThreshold: 50,
+      pinchMaxDistance: 100,
+      cameraOpacity: 0.25,
+      dotDensity: 50,
+      deformStrength: 1.0,
+      heatAxis: 'xy',
+      chromaOffset: 4,
+      frameSkip: 2
+    };
+
+    // ==================== 全局变量 ====================
+    let video;
+    let hands;
+    let handsLoaded = false;
+    let pinchDetected = false;
+    let pinchCenter = { x: 0, y: 0 };
+    let pinchForce = 0;
+    let pinchForceSmoothed = 0;
+    let gridPoints = [];
+    let originalPoints = [];
+    let velocities = [];
+    let img;
+    let imgLoaded = false;
+    let proceduralTexture;
+    let mainCanvas, displayCanvas;
+    let mediaRecorder;
+    let recording = false;
+    let recordedChunks = [];
+    let frameCount = 0;
+    let loaded = false;
+
+    // ==================== 辅助函数 ====================
+    function smoothstep(edge0, edge1, x) {
+      const t = constrain((x - edge0) / (edge1 - edge0), 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+
+    function distSq(p1, p2) {
+      return (p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2;
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    // ==================== p5.js 初始化 ====================
+    function preload() {
+      img = loadImage('https://images.unsplash.com/photo-1635805737707-575885ab0820?q=80&w=2070&auto=format&fit=crop',
+        () => { imgLoaded = true; },
+        () => { imgLoaded = false; }
+      );
+    }
+
+    function setup() {
+      displayCanvas = createCanvas(windowWidth, windowHeight);
+      displayCanvas.parent('canvas-container');
+      
+      mainCanvas = createGraphics(windowWidth, windowHeight);
+      proceduralTexture = createGraphics(512, 512);
+      
+      initProceduralTexture();
+      initCamera();
+      initHands();
+      initGrid();
+      setupGUI();
+      
+      window.addEventListener('resize', handleResize);
+      
+      setTimeout(() => {
+        loaded = true;
+        document.getElementById('loading-overlay').classList.add('hidden');
+        document.getElementById('status-bar').textContent = '就绪 - 请允许摄像头权限';
+      }, 2000);
+    }
+
+    function initProceduralTexture() {
+      proceduralTexture.background(10);
+      
+      proceduralTexture.fill(20);
+      proceduralTexture.noStroke();
+      for (let i = 0; i < 500; i++) {
+        proceduralTexture.ellipse(
+          random(proceduralTexture.width),
+          random(proceduralTexture.height),
+          random(20, 100),
+          random(20, 100)
+        );
+      }
+      
+      proceduralTexture.stroke(0, 255, 255, 30);
+      proceduralTexture.strokeWeight(0.5);
+      for (let i = 0; i < 100; i++) {
+        proceduralTexture.line(
+          random(proceduralTexture.width), random(proceduralTexture.height),
+          random(proceduralTexture.width), random(proceduralTexture.height)
+        );
+      }
+      
+      proceduralTexture.stroke(255, 0, 255, 20);
+      for (let i = 0; i < 50; i++) {
+        proceduralTexture.line(
+          random(proceduralTexture.width), random(proceduralTexture.height),
+          random(proceduralTexture.width), random(proceduralTexture.height)
+        );
+      }
+    }
+
+    function handleResize() {
+      resizeCanvas(windowWidth, windowHeight);
+      mainCanvas.resizeCanvas(windowWidth, windowHeight);
+      initGrid();
+    }
+
+    // ==================== 摄像头初始化 ====================
+    function initCamera() {
+      const constraints = {
+        video: {
+          facingMode: 'user',
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      };
+      
+      navigator.mediaDevices.getUserMedia(constraints)
+        .then(stream => {
+          video = createVideo(stream, () => {
+            video.size(windowWidth, windowHeight);
+            video.hide();
+          });
+        })
+        .catch(err => {
+          console.error('摄像头访问失败:', err);
+          document.getElementById('status-bar').textContent = '摄像头不可用';
+        });
+    }
+
+    // ==================== MediaPipe Hands 初始化 ====================
+    function initHands() {
+      hands = new Hands({locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }});
+      
+      hands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+      
+      hands.onResults(onHandsResults);
+      handsLoaded = true;
+    }
+
+    // ==================== 手部识别回调 ====================
+    function onHandsResults(results) {
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmarks = results.multiHandLandmarks[0];
+        
+        const thumb = landmarks[4];
+        const index = landmarks[8];
+        
+        const thumbX = thumb.x * windowWidth;
+        const thumbY = thumb.y * windowHeight;
+        const indexX = index.x * windowWidth;
+        const indexY = index.y * windowHeight;
+        
+        const distance = dist(thumbX, thumbY, indexX, indexY);
+        
+        const rawForce = 1 - constrain(distance / CONFIG.pinchMaxDistance, 0, 1);
+        
+        pinchForceSmoothed = lerp(pinchForceSmoothed, rawForce, 0.3);
+        
+        if (distance < CONFIG.pinchThreshold) {
+          pinchDetected = true;
+          pinchCenter.x = lerp(pinchCenter.x, (thumbX + indexX) / 2, 0.2);
+          pinchCenter.y = lerp(pinchCenter.y, (thumbY + indexY) / 2, 0.2);
+        } else {
+          pinchDetected = false;
+        }
+        
+        pinchForce = pinchDetected ? pinchForceSmoothed : 0;
+      } else {
+        pinchDetected = false;
+        pinchForce = lerp(pinchForce, 0, 0.1);
+      }
+    }
+
+    // ==================== 网格系统初始化 ====================
+    function initGrid() {
+      gridPoints = [];
+      originalPoints = [];
+      velocities = [];
+      
+      const cellWidth = windowWidth / (CONFIG.gridCols - 1);
+      const cellHeight = windowHeight / (CONFIG.gridRows - 1);
+      
+      for (let y = 0; y < CONFIG.gridRows; y++) {
+        for (let x = 0; x < CONFIG.gridCols; x++) {
+          const px = x * cellWidth;
+          const py = y * cellHeight;
+          gridPoints.push({ x: px, y: py });
+          originalPoints.push({ x: px, y: py });
+          velocities.push({ x: 0, y: 0 });
+        }
+      }
+    }
+
+    // ==================== 网格形变更新 ====================
+    function updateGrid() {
+      const radiusSq = CONFIG.influenceRadius * CONFIG.influenceRadius;
+      const effectiveRadius = CONFIG.influenceRadius * (0.5 + pinchForce * 0.5);
+      const effectiveRadiusSq = effectiveRadius * effectiveRadius;
+      
+      for (let i = 0; i < gridPoints.length; i++) {
+        const p = gridPoints[i];
+        const orig = originalPoints[i];
+        const v = velocities[i];
+        
+        const dSq = distSq(p, pinchCenter);
+        
+        if (pinchDetected && dSq < effectiveRadiusSq && pinchForce > 0.1) {
+          const dist = sqrt(dSq);
+          const t = smoothstep(0, effectiveRadius, dist);
+          
+          const dx = pinchCenter.x - orig.x;
+          const dy = pinchCenter.y - orig.y;
+          
+          const pullStrength = t * pinchForce * CONFIG.deformStrength * 0.15;
+          const forceX = dx * pullStrength;
+          const forceY = dy * pullStrength;
+          
+          v.x += forceX;
+          v.y += forceY;
+        }
+        
+        const springX = (orig.x - p.x) * CONFIG.springStiffness;
+        const springY = (orig.y - p.y) * CONFIG.springStiffness;
+        
+        v.x += springX;
+        v.y += springY;
+        
+        v.x *= CONFIG.damping;
+        v.y *= CONFIG.damping;
+        
+        p.x += v.x;
+        p.y += v.y;
+      }
+    }
+
+    // ==================== GUI控制面板设置 ====================
+    function setupGUI() {
+      document.getElementById('axis-x').addEventListener('click', () => {
+        setAxis('x');
+      });
+      document.getElementById('axis-y').addEventListener('click', () => {
+        setAxis('y');
+      });
+      document.getElementById('axis-xy').addEventListener('click', () => {
+        setAxis('xy');
+      });
+      
+      document.getElementById('deform-slider').addEventListener('input', (e) => {
+        CONFIG.deformStrength = parseFloat(e.target.value);
+        document.getElementById('deform-val').textContent = CONFIG.deformStrength.toFixed(1);
+      });
+      
+      document.getElementById('dot-slider').addEventListener('input', (e) => {
+        CONFIG.dotDensity = parseInt(e.target.value);
+        document.getElementById('dot-val').textContent = CONFIG.dotDensity;
+      });
+    }
+
+    function setAxis(axis) {
+      CONFIG.heatAxis = axis;
+      document.querySelectorAll('.btn-group button').forEach(btn => btn.classList.remove('active'));
+      document.getElementById(`axis-${axis}`).classList.add('active');
+    }
+
+    // ==================== 蜘蛛侠视觉效果渲染 ====================
+    function drawSpiderVision() {
+      mainCanvas.clear();
+      
+      const useTexture = imgLoaded ? img : proceduralTexture;
+      
+      mainCanvas.image(useTexture, 0, 0, windowWidth, windowHeight);
+      
+      if (video) {
+        mainCanvas.push();
+        mainCanvas.translate(windowWidth, 0);
+        mainCanvas.scale(-1, 1);
+        mainCanvas.tint(255, CONFIG.cameraOpacity * 255);
+        mainCanvas.image(video, 0, 0, windowWidth, windowHeight);
+        mainCanvas.pop();
+      }
+      
+      drawGridFragments(useTexture);
+      drawComicOutline();
+      applyHalftone();
+      
+      if (pinchDetected) {
+        drawPinchIndicator();
+      }
+    }
+
+    function drawGridFragments(texture) {
+      const cols = CONFIG.gridCols;
+      const rows = CONFIG.gridRows;
+      
+      for (let y = 0; y < rows - 1; y++) {
+        for (let x = 0; x < cols - 1; x++) {
+          const i = y * cols + x;
+          const p0 = gridPoints[i];
+          const p1 = gridPoints[i + 1];
+          const p2 = gridPoints[i + cols + 1];
+          const p3 = gridPoints[i + cols];
+          
+          const origCenterX = (originalPoints[i].x + originalPoints[i + cols + 1].x) / 2;
+          const origCenterY = (originalPoints[i].y + originalPoints[i + cols + 1].y) / 2;
+          const currentCenterX = (p0.x + p2.x) / 2;
+          const currentCenterY = (p0.y + p2.y) / 2;
+          const deformDist = dist(origCenterX, origCenterY, currentCenterX, currentCenterY);
+          
+          const intensity = smoothstep(0, CONFIG.influenceRadius, deformDist);
+          
+          mainCanvas.push();
+          mainCanvas.texture(texture);
+          mainCanvas.noStroke();
+          
+          const u0 = x / (cols - 1);
+          const v0 = y / (rows - 1);
+          const u1 = (x + 1) / (cols - 1);
+          const v1 = (y + 1) / (rows - 1);
+          
+          mainCanvas.beginShape();
+          mainCanvas.vertex(p0.x, p0.y, 0, u0, v0);
+          mainCanvas.vertex(p1.x, p1.y, 0, u1, v0);
+          mainCanvas.vertex(p2.x, p2.y, 0, u1, v1);
+          mainCanvas.vertex(p3.x, p3.y, 0, u0, v1);
+          mainCanvas.endShape(CLOSE);
+          
+          let r = 0, g = 0, b = 0;
+          if (CONFIG.heatAxis === 'x') {
+            r = intensity * 150;
+            g = (1 - intensity) * 150;
+          } else if (CONFIG.heatAxis === 'y') {
+            g = intensity * 150;
+            b = (1 - intensity) * 150;
+          } else {
+            r = intensity * 150;
+            b = (1 - intensity) * 150;
+          }
+          
+          mainCanvas.fill(r, g, b, 40);
+          mainCanvas.stroke(r, g, b, 80);
+          mainCanvas.strokeWeight(0.5);
+          mainCanvas.beginShape();
+          mainCanvas.vertex(p0.x, p0.y);
+          mainCanvas.vertex(p1.x, p1.y);
+          mainCanvas.vertex(p2.x, p2.y);
+          mainCanvas.vertex(p3.x, p3.y);
+          mainCanvas.endShape(CLOSE);
+          
+          mainCanvas.pop();
+        }
+      }
+    }
+
+    function drawComicOutline() {
+      mainCanvas.stroke(0);
+      mainCanvas.strokeWeight(2);
+      mainCanvas.noFill();
+      mainCanvas.rect(2, 2, windowWidth - 4, windowHeight - 4);
+      
+      mainCanvas.strokeWeight(0.5);
+      mainCanvas.stroke(0, 0, 0, 30);
+      
+      const lineSpacing = 30;
+      for (let x = 0; x < windowWidth; x += lineSpacing) {
+        mainCanvas.line(x, 0, x, windowHeight);
+      }
+      for (let y = 0; y < windowHeight; y += lineSpacing) {
+        mainCanvas.line(0, y, windowWidth, y);
+      }
+    }
+
+    function applyHalftone() {
+      mainCanvas.push();
+      mainCanvas.blendMode(MULTIPLY);
+      mainCanvas.fill(0, 0, 0, 25);
+      
+      const dotSize = windowWidth / CONFIG.dotDensity;
+      
+      for (let y = dotSize / 2; y < windowHeight; y += dotSize) {
+        for (let x = dotSize / 2; x < windowWidth; x += dotSize) {
+          const distFromCenter = dist(x, y, windowWidth / 2, windowHeight / 2);
+          const sizeMod = 0.5 + smoothstep(0, windowWidth / 2, distFromCenter) * 0.5;
+          const size = dotSize * sizeMod;
+          
+          mainCanvas.ellipse(x, y, size, size);
+        }
+      }
+      
+      mainCanvas.fill(0, 255, 255, 8);
+      mainCanvas.rect(0, 0, windowWidth, windowHeight);
+      
+      mainCanvas.fill(255, 0, 255, 8);
+      mainCanvas.rect(0, 0, windowWidth, windowHeight);
+      
+      mainCanvas.blendMode(BLEND);
+      mainCanvas.pop();
+    }
+
+    function drawPinchIndicator() {
+      mainCanvas.push();
+      
+      const effectiveRadius = CONFIG.influenceRadius * (0.5 + pinchForce * 0.5);
+      
+      mainCanvas.stroke(255, 0, 255, 150);
+      mainCanvas.strokeWeight(2);
+      mainCanvas.noFill();
+      mainCanvas.ellipse(pinchCenter.x, pinchCenter.y, effectiveRadius * 2, effectiveRadius * 2);
+      
+      mainCanvas.strokeWeight(1);
+      mainCanvas.stroke(0, 255, 255, 100);
+      mainCanvas.ellipse(pinchCenter.x, pinchCenter.y, effectiveRadius * 1.5, effectiveRadius * 1.5);
+      
+      mainCanvas.fill(255, 0, 255);
+      mainCanvas.noStroke();
+      mainCanvas.ellipse(pinchCenter.x, pinchCenter.y, 8 * (1 + pinchForce), 8 * (1 + pinchForce));
+      
+      mainCanvas.fill(255);
+      mainCanvas.ellipse(pinchCenter.x, pinchCenter.y, 3, 3);
+      
+      mainCanvas.pop();
+    }
+
+    // ==================== RGB色差效果 ====================
+    function applyChromaticAberration() {
+      const offset = CONFIG.chromaOffset;
+      
+      push();
+      blendMode(SCREEN);
+      
+      tint(255, 0, 0, 80);
+      image(mainCanvas, -offset, 0);
+      
+      tint(0, 255, 0, 80);
+      image(mainCanvas, 0, 0);
+      
+      tint(0, 0, 255, 80);
+      image(mainCanvas, offset, 0);
+      
+      blendMode(BLEND);
+      pop();
+    }
+
+    // ==================== 主绘制循环 ====================
+    function draw() {
+      if (!loaded) return;
+      
+      frameCount++;
+      
+      if (handsLoaded && video && frameCount % CONFIG.frameSkip === 0) {
+        try {
+          hands.send({ image: video.elt });
+        } catch (e) {
+          console.error('Hands send error:', e);
+        }
+      }
+      
+      updateGrid();
+      drawSpiderVision();
+      applyChromaticAberration();
+      
+      const statusText = pinchDetected ? `捏合中 | 力度: ${pinchForce.toFixed(2)}` : '等待手势';
+      document.getElementById('status-bar').textContent = `${statusText} | 帧率: ${floor(frameRate())}`;
+    }
+
+    // ==================== 导出功能 ====================
+    function keyPressed() {
+      if (key === 's' || key === 'S') {
+        saveCanvas(displayCanvas, 'spider-vision-' + Date.now(), 'jpg');
+        showToast('图片已保存');
+      }
+      
+      if (key === 'v' || key === 'V') {
+        toggleRecording();
+      }
+      
+      if (key === 'g' || key === 'G') {
+        exportSVG();
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.createElement('div');
+      toast.style.cssText = `
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(0, 255, 255, 0.9);
+        color: #000;
+        padding: 12px 24px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: bold;
+        z-index: 300;
+        animation: fadeInOut 2s ease-out;
+      `;
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.remove();
+      }, 2000);
+    }
+
+    function toggleRecording() {
+      if (!recording) {
+        startRecording();
+      } else {
+        stopRecording();
+      }
+    }
+
+    function startRecording() {
+      const stream = displayCanvas.elt.captureStream(30);
+      mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+      recordedChunks = [];
+      
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          recordedChunks.push(event.data);
+        }
+      };
+      
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'spider-vision-' + Date.now() + '.webm';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('视频已保存');
+      };
+      
+      mediaRecorder.start();
+      recording = true;
+      document.getElementById('recording-indicator').style.display = 'block';
+      showToast('开始录制');
+    }
+
+    function stopRecording() {
+      mediaRecorder.stop();
+      recording = false;
+      document.getElementById('recording-indicator').style.display = 'none';
+    }
+
+    function exportSVG() {
+      let svgContent = '<svg xmlns="http://www.w3.org/2000/svg" width="' + windowWidth + '" height="' + windowHeight + '">';
+      svgContent += '<rect width="100%" height="100%" fill="black"/>';
+      
+      const cols = CONFIG.gridCols;
+      const rows = CONFIG.gridRows;
+      
+      for (let y = 0; y < rows - 1; y++) {
+        for (let x = 0; x < cols - 1; x++) {
+          const i = y * cols + x;
+          const p0 = gridPoints[i];
+          const p1 = gridPoints[i + 1];
+          const p2 = gridPoints[i + cols + 1];
+          const p3 = gridPoints[i + cols];
+          
+          svgContent += '<polygon points="' + 
+            p0.x + ',' + p0.y + ' ' +
+            p1.x + ',' + p1.y + ' ' +
+            p2.x + ',' + p2.y + ' ' +
+            p3.x + ',' + p3.y + '" ' +
+            'fill="rgba(0,255,255,0.15)" stroke="cyan" stroke-width="0.5"/>';
+        }
+      }
+      
+      if (pinchDetected) {
+        const radius = CONFIG.influenceRadius * (0.5 + pinchForce * 0.5);
+        svgContent += '<circle cx="' + pinchCenter.x + '" cy="' + pinchCenter.y + '" r="' + radius + '" fill="none" stroke="magenta" stroke-width="2"/>';
+        svgContent += '<circle cx="' + pinchCenter.x + '" cy="' + pinchCenter.y + '" r="5" fill="magenta"/>';
+      }
+      
+      svgContent += '</svg>';
+      
+      const blob = new Blob([svgContent], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'spider-vision-' + Date.now() + '.svg';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('SVG已导出');
+    }
+  </script>
+</body>
+</html>
